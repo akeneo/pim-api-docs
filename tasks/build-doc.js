@@ -760,33 +760,54 @@ gulp.task('build-event-platform', ['clean-dist','less', 'fetch-remote-events'], 
   }
 );
 
-gulp.task('fetch-remote-events', function(done) {
+// available-events.md is generated: the PIM's events, then those of the other products, each
+// rendered from its AsyncAPI spec by its own CI. The PIM's file is the page: its title, and the
+// link closing it, which is moved after the other products' events.
+var remoteEventSources = [
+  {name: 'PIM', url: 'https://storage.googleapis.com/akecld-prd-pim-saas-shared-event-asyncapi/asyncapi.md'},
+  // Rendered by the publish_event_platform_asyncapi job of akeneo/shopify-app.
+  {name: 'Shopify app', url: 'https://storage.googleapis.com/prod-akecld-prd-shopify-prod-event-platform-doc/asyncapi.md'},
+];
+
+function fetchRemoteText(source) {
   const https = require('https');
-  const fs = require('fs');
-  const url = 'https://storage.googleapis.com/akecld-prd-pim-saas-shared-event-asyncapi/asyncapi.md';
-  const filePath = 'content/event-platform/available-events.md';
 
-  https.get(url, (response) => {
-    if (response.statusCode !== 200) {
-      done(new Error(`Failed to fetch remote file: ${response.statusCode}`));
-      return;
-    }
-
-    const file = fs.createWriteStream(filePath);
-    response.pipe(file);
-
-    file.on('finish', () => {
-      file.close();
-      done();
-    });
-
-    file.on('error', (err) => {
-      fs.unlink(filePath, () => {}); // Delete the file if there was an error
-      done(err);
-    });
-  }).on('error', (err) => {
-    done(err);
+  return new Promise(function (resolve, reject) {
+    https.get(source.url, function (response) {
+      if (response.statusCode !== 200) {
+        response.resume();
+        reject(new Error(`Failed to fetch the ${source.name} events from ${source.url}: ${response.statusCode}`));
+        return;
+      }
+      var body = '';
+      response.setEncoding('utf8');
+      response.on('data', function (chunk) { body += chunk; });
+      response.on('end', function () { resolve(body); });
+    }).on('error', reject);
   });
+}
+
+gulp.task('fetch-remote-events', function(done) {
+  const filePath = 'content/event-platform/available-events.md';
+  const panelLinkPattern = /\n::: panel-link [^\n]*\n:::\s*$/;
+
+  Promise.all(remoteEventSources.map(fetchRemoteText))
+    .then(function (contents) {
+      var page = contents[0];
+      var panelLink = page.match(panelLinkPattern);
+      if (panelLink) {
+        page = page.slice(0, panelLink.index);
+      }
+      contents.slice(1).forEach(function (events) {
+        page = page.replace(/\s*$/, '\n\n') + events.trim() + '\n';
+      });
+      if (panelLink) {
+        page = page.replace(/\s*$/, '\n') + panelLink[0];
+      }
+      fs.writeFileSync(filePath, page);
+      done();
+    })
+    .catch(done);
 });
 
 gulp.task('build-extensions', ['clean-dist','less'], function () {
