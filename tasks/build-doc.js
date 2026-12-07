@@ -763,27 +763,51 @@ gulp.task('build-event-platform', ['clean-dist','less', 'fetch-remote-events'], 
 // available-events.md is generated: the PIM's events, then those of the other products, each
 // rendered from its AsyncAPI spec by its own CI. The PIM's file is the page: its title, and the
 // link closing it, which is moved after the other products' events.
+// The PIM's source is required: without it, the build fails. The others are optional: one that
+// cannot be fetched is left out of the page with a warning, so it never blocks the docs deploy.
 var remoteEventSources = [
-  {name: 'PIM', url: 'https://storage.googleapis.com/akecld-prd-pim-saas-shared-event-asyncapi/asyncapi.md'},
+  {name: 'PIM', url: 'https://storage.googleapis.com/akecld-prd-pim-saas-shared-event-asyncapi/asyncapi.md', required: true},
   // Rendered by the publish_event_platform_asyncapi job of akeneo/shopify-app.
-  {name: 'Shopify app', url: 'https://storage.googleapis.com/prod-akecld-prd-shopify-prod-event-platform-doc/asyncapi.md'},
+  {name: 'Shopify app', url: 'https://storage.googleapis.com/prod-akecld-prd-shopify-prod-event-platform-doc/asyncapi.md', required: false},
 ];
+
+var REMOTE_EVENTS_TIMEOUT_MS = 30000;
 
 function fetchRemoteText(source) {
   const https = require('https');
 
   return new Promise(function (resolve, reject) {
-    https.get(source.url, function (response) {
+    var deadline;
+
+    function fail(reason) {
+      clearTimeout(deadline);
+      reject(new Error(`Failed to fetch the ${source.name} events from ${source.url}: ${reason}`));
+    }
+
+    var request = https.get(source.url, function (response) {
       if (response.statusCode !== 200) {
         response.resume();
-        reject(new Error(`Failed to fetch the ${source.name} events from ${source.url}: ${response.statusCode}`));
+        fail(response.statusCode);
         return;
       }
       var body = '';
       response.setEncoding('utf8');
       response.on('data', function (chunk) { body += chunk; });
-      response.on('end', function () { resolve(body); });
-    }).on('error', reject);
+      response.on('end', function () {
+        if (response.complete) {
+          clearTimeout(deadline);
+          resolve(body);
+        } else {
+          fail('connection closed before the end of the response');
+        }
+      });
+      response.on('error', function (err) { fail(err.message); });
+    });
+    // A deadline on the whole download: a socket idle timeout would not bound a slow one.
+    deadline = setTimeout(function () {
+      request.destroy(new Error(`not fetched after ${REMOTE_EVENTS_TIMEOUT_MS} ms`));
+    }, REMOTE_EVENTS_TIMEOUT_MS);
+    request.on('error', function (err) { fail(err.message); });
   });
 }
 
@@ -791,8 +815,20 @@ gulp.task('fetch-remote-events', function(done) {
   const filePath = 'content/event-platform/available-events.md';
   const panelLinkPattern = /\n::: panel-link [^\n]*\n:::\s*$/;
 
-  Promise.all(remoteEventSources.map(fetchRemoteText))
-    .then(function (contents) {
+  Promise.allSettled(remoteEventSources.map(fetchRemoteText))
+    .then(function (results) {
+      var contents = [];
+      results.forEach(function (result, index) {
+        var source = remoteEventSources[index];
+        if (result.status === 'fulfilled') {
+          contents.push(result.value);
+        } else if (source.required) {
+          throw result.reason;
+        } else {
+          console.warn(`WARNING: ${result.reason.message}. Its events are left out of available-events.md.`);
+        }
+      });
+
       var page = contents[0];
       var panelLink = page.match(panelLinkPattern);
       if (panelLink) {
@@ -805,9 +841,8 @@ gulp.task('fetch-remote-events', function(done) {
         page = page.replace(/\s*$/, '\n') + panelLink[0];
       }
       fs.writeFileSync(filePath, page);
-      done();
     })
-    .catch(done);
+    .then(function () { done(); }, function (err) { done(err); });
 });
 
 gulp.task('build-extensions', ['clean-dist','less'], function () {
