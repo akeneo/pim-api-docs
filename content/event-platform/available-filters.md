@@ -34,7 +34,7 @@ Filters events based on the user.
 **Syntax:** `user="<user_uuid>"`  
 **Parameter:** UUID string of the user who triggered the event.  
 **Example:** `user="57616f6f-1a4d-490e-bc23-c5877d2b30d9"`  
-**Supported Events:** All event types ([list](/event-platform/available-events.html))
+**Supported Events:** All PIM event types, `com.akeneo.pim.*` ([list](/event-platform/available-events.html))
 
 ::: tips
 Useful for ignoring updates from designated user like job automation.
@@ -47,7 +47,7 @@ Filters events based on the user type.
 **Syntax:** `user_type="<user_type>"`  
 **Parameter:** type string of the user who triggered the event.  
 **Example:** `user_type="api"` Possible values are `user`, `api`, `job`, `system`, and `unknown-user-type`  
-**Supported Events:** All event types ([list](/event-platform/available-events.html))
+**Supported Events:** All PIM event types, `com.akeneo.pim.*` ([list](/event-platform/available-events.html))
 
 ::: tips
 Useful for ignoring updates from jobs.
@@ -169,6 +169,46 @@ If a filter field is not in the event payload, the filter may silently skip the 
 :::
 ---
 
+### Shopify Store
+
+Filters Shopify app events based on the Shopify store they relate to. A PIM can be connected to several Shopify stores: without this filter, a subscription receives the events of all of them.
+
+The filter reads the `shop` field of the event payload, the myshopify domain of the store.
+
+**Type:** Field Match  
+**Syntax:** `shopify_shop="<myshopify_domain>"`  
+**Parameter:** myshopify domain of the store, in lowercase, as Shopify returns it  
+**Example:** `shopify_shop="eu-store.myshopify.com"`  
+**Supported Events:**
+
+- `com.akeneo.shopify.v1.sync.started`
+- `com.akeneo.shopify.v1.sync.completed`
+
+Use the `in` operator to receive the events of several stores:
+
+| Filter Expression                                                                 | Meaning                                   |
+|-----------------------------------------------------------------------------------|-------------------------------------------|
+| `shopify_shop="eu-store.myshopify.com"`                                           | Events of the EU store only               |
+| `shopify_shop in ["eu-store.myshopify.com", "us-store.myshopify.com"]`            | Events of the EU **or** US store          |
+| `not shopify_shop="eu-store.myshopify.com"`                                       | Events of every store except the EU store |
+
+::: warning
+This filter only applies to Shopify app events. A subscription that combines it with other events,
+for example `com.akeneo.pim.v1.product.updated`, is rejected with a `400` error.
+Create a separate subscription for those events.
+:::
+
+::: warning
+The domain is not checked against the stores connected to your PIM. A filter on a domain that is misspelled,
+written in uppercase, or belongs to a store that is not connected is accepted, but never matches any event.
+:::
+
+::: tips
+Useful when each store is run by a different team or feeds a different workflow.
+:::
+
+---
+
 ## Filter Operators
 
 Filters support **basic logic operators** that let you build more flexible and expressive conditions. This means you can
@@ -206,6 +246,7 @@ For example, the following filter: `locale in ["en_US", "fr_FR"]` will also matc
 | Exclude Specific Attributes | `not (attribute in ["price", "internal_notes"])`              | Focus on content changes while ignoring logistical or internal updates. |
 | Complex Filtering           | `(attribute="name" and locale="fr_FR") and not user="system"` | Monitor French content updates while excluding automated changes        |
 | Product Readiness           | `ready_on_scopes in ["ecommerce", "mobile"]`                  | Trigger your export flows when products are ready on your sales channels |
+| Shopify Store               | `shopify_shop="eu-store.myshopify.com"`                       | Follow the synchronizations of one Shopify store only                   |
 
 ::: tips
 Remember to use parentheses to group conditions when combining multiple operators. This ensures correct evaluation order

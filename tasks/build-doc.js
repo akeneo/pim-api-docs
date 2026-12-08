@@ -760,33 +760,89 @@ gulp.task('build-event-platform', ['clean-dist','less', 'fetch-remote-events'], 
   }
 );
 
-gulp.task('fetch-remote-events', function(done) {
-  const https = require('https');
-  const fs = require('fs');
-  const url = 'https://storage.googleapis.com/akecld-prd-pim-saas-shared-event-asyncapi/asyncapi.md';
-  const filePath = 'content/event-platform/available-events.md';
+// available-events.md is generated: the PIM's events, then those of the other products, each
+// rendered from its AsyncAPI spec by its own CI. The PIM's file is the page: its title, and the
+// link closing it, which is moved after the other products' events.
+// The PIM's source is required: without it, the build fails. The others are optional: one that
+// cannot be fetched is left out of the page with a warning, so it never blocks the docs deploy.
+var remoteEventSources = [
+  {name: 'PIM', url: 'https://storage.googleapis.com/akecld-prd-pim-saas-shared-event-asyncapi/asyncapi.md', required: true},
+  // Rendered by the publish_event_platform_asyncapi job of akeneo/shopify-app.
+  {name: 'Shopify app', url: 'https://storage.googleapis.com/prod-akecld-prd-shopify-prod-event-platform-doc/asyncapi.md', required: false},
+];
 
-  https.get(url, (response) => {
-    if (response.statusCode !== 200) {
-      done(new Error(`Failed to fetch remote file: ${response.statusCode}`));
-      return;
+var REMOTE_EVENTS_TIMEOUT_MS = 30000;
+
+function fetchRemoteText(source) {
+  const https = require('https');
+
+  return new Promise(function (resolve, reject) {
+    var deadline;
+
+    function fail(reason) {
+      clearTimeout(deadline);
+      reject(new Error(`Failed to fetch the ${source.name} events from ${source.url}: ${reason}`));
     }
 
-    const file = fs.createWriteStream(filePath);
-    response.pipe(file);
-
-    file.on('finish', () => {
-      file.close();
-      done();
+    var request = https.get(source.url, function (response) {
+      if (response.statusCode !== 200) {
+        response.resume();
+        fail(response.statusCode);
+        return;
+      }
+      var body = '';
+      response.setEncoding('utf8');
+      response.on('data', function (chunk) { body += chunk; });
+      response.on('end', function () {
+        if (response.complete) {
+          clearTimeout(deadline);
+          resolve(body);
+        } else {
+          fail('connection closed before the end of the response');
+        }
+      });
+      response.on('error', function (err) { fail(err.message); });
     });
-
-    file.on('error', (err) => {
-      fs.unlink(filePath, () => {}); // Delete the file if there was an error
-      done(err);
-    });
-  }).on('error', (err) => {
-    done(err);
+    // A deadline on the whole download: a socket idle timeout would not bound a slow one.
+    deadline = setTimeout(function () {
+      request.destroy(new Error(`not fetched after ${REMOTE_EVENTS_TIMEOUT_MS} ms`));
+    }, REMOTE_EVENTS_TIMEOUT_MS);
+    request.on('error', function (err) { fail(err.message); });
   });
+}
+
+gulp.task('fetch-remote-events', function(done) {
+  const filePath = 'content/event-platform/available-events.md';
+  const panelLinkPattern = /\n::: panel-link [^\n]*\n:::\s*$/;
+
+  Promise.allSettled(remoteEventSources.map(fetchRemoteText))
+    .then(function (results) {
+      var contents = [];
+      results.forEach(function (result, index) {
+        var source = remoteEventSources[index];
+        if (result.status === 'fulfilled') {
+          contents.push(result.value);
+        } else if (source.required) {
+          throw result.reason;
+        } else {
+          console.warn(`WARNING: ${result.reason.message}. Its events are left out of available-events.md.`);
+        }
+      });
+
+      var page = contents[0];
+      var panelLink = page.match(panelLinkPattern);
+      if (panelLink) {
+        page = page.slice(0, panelLink.index);
+      }
+      contents.slice(1).forEach(function (events) {
+        page = page.replace(/\s*$/, '\n\n') + events.trim() + '\n';
+      });
+      if (panelLink) {
+        page = page.replace(/\s*$/, '\n') + panelLink[0];
+      }
+      fs.writeFileSync(filePath, page);
+    })
+    .then(function () { done(); }, function (err) { done(err); });
 });
 
 gulp.task('build-extensions', ['clean-dist','less'], function () {
