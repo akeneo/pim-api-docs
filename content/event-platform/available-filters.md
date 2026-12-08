@@ -171,8 +171,7 @@ If a filter field is not in the event payload, the filter may silently skip the 
 
 ### Shopify Store
 
-Filters Shopify app events based on the Shopify store they relate to. A PIM can be connected to several Shopify
-stores: without this filter, a subscription receives the events of all of them.
+Filters Shopify app events based on the Shopify store they relate to. A PIM can be connected to several Shopify stores: without this filter, a subscription receives the events of all of them.
 
 The filter reads the `shop` field of the event payload, the myshopify domain of the store.
 
