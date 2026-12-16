@@ -391,10 +391,12 @@ Each extension can run only one long call at a time. A `longCall()` started whil
 
 Each extension can make up to 60 external calls in any 60 seconds, `call()` and `longCall()` counted together. Above that, the call is not sent: it returns a `429` status with a `Retry-After` header giving the number of seconds to wait.
 
-Every response also carries headers that show how much of the limit is left:
+The SDK adds headers to the response that show how much of the limit is left:
 - `X-Rate-Limit-Limit`: the number of calls allowed in 60 seconds.
 - `X-Rate-Limit-Remaining`: the number of calls you can still make now.
 - `X-Rate-Limit-Reset`: the number of seconds before the oldest call of the last 60 seconds stops counting.
+
+Since the SDK adds these headers in the browser, they do not appear on the request in the browser's network panel. The `LONG_CALL_IN_PROGRESS` error and network errors do not carry them.
 
 ### Important Considerations
 
