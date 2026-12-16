@@ -370,9 +370,26 @@ The referenced credential can be a Bearer token, Basic authentication, a custom 
 **Never hardcode credentials** in your extension code. Always use the `credentials_code` parameter to reference credentials that are securely stored in the PIM. For detailed information on configuring and using credentials, see the [Credentials guide](/advanced-extensions/sdk-credentials.html).
 :::
 
+### Timeouts and Long Calls
+
+`PIM.api.external.call()` waits 5 seconds for the external service to answer. When the service takes longer, or cannot be reached, the call returns a `504` status, and the response body carries the code `TIMEOUT_ERROR`.
+
+For a request that needs more time, use `PIM.api.external.longCall()` instead. It takes the same parameters as `call()` and waits up to 60 seconds:
+
+```js
+// Allow up to 60 seconds for a slow endpoint
+const response = await PIM.api.external.longCall({
+  method: 'GET',
+  url: 'https://api.example.com/reports/heavy',
+  credentials_code: 'my_api_credentials'
+});
+```
+
+Each extension can run only one long call at a time. A `longCall()` started while another one is still running is not sent: it returns a `429` status with the code `LONG_CALL_IN_PROGRESS`. Wait for the first long call to complete before starting the next one. Calls made with `call()` are not blocked meanwhile.
+
 ### Important Considerations
 
-- This is the **only method** allowed for accessing external resources from your extension
+- `call()` and `longCall()` are the **only methods** allowed for accessing external resources from your extension
 - For security reasons, requests are proxied through the PIM server
 - For security reasons, sensitive and hop-by-hop headers are stripped and cannot be overridden; the body is sent with a default `Content-Type: application/json`, which you can override with one of the accepted content types
 - The method supports standard HTTP methods (GET, POST, PUT, DELETE, etc.)
