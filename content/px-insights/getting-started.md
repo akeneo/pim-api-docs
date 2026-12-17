@@ -1,7 +1,8 @@
 # Getting Started
 
-This guide provides a step-by-step walkthrough to help you send your reviews using the PX Insights API.
-By the end, you’ll have successfully authenticated and triggered the synchronization of your reviews.
+This guide provides a step-by-step walkthrough to help you use the PX Insights API.
+By the end, you’ll have successfully authenticated, triggered the synchronization of your reviews, and read the suggestions
+PX Insights produced for your catalog.
 
 ## Prerequisites
 
@@ -205,6 +206,136 @@ so that the reconciled product identification and the computed aggregates are im
 - `401 Unauthorized`: Invalid authentication credentials
 - `403 Forbidden`: Not authorized to perform this action
 - `404 Not Found`: No product matches the given identification (synchronous endpoint only)
+- `500 Internal Server Error`: Server-side error, retry recommended
+
+### 3. Read your suggestions
+
+The suggestions endpoints are read-only `GET` endpoints, using the same headers as the ingestion endpoints.
+
+**List the catalog suggestions**
+
+Catalog suggestions aggregate, across your catalog, the product suggestions of the same action:
+```bash [snippet:Shell]
+curl --request GET 'https://px-insights.app.akeneo.cloud/api/v1/suggestions/catalog?action_type=data_model&limit=10' \
+ --header "X-PIM-URL: $TARGET_PIM_URL" \
+ --header "X-PIM-TOKEN: $PIM_API_TOKEN" \
+ --header "X-PIM-CLIENT-ID: $CLIENT_ID"
+```
+
+```json [snippet:Response]
+{
+  "items": [
+    {
+      "action_type": "data_model",
+      "code": "create_attribute_dimensions",
+      "title": "Create Attribute Dimensions",
+      "description": "Add width, height and depth attributes so AI assistants can answer size questions.",
+      "long_description": "Products in the furniture family lack dimensions. Adding width, height and depth attributes would let AI assistants answer size-related questions accurately, which is one of the top reasons shoppers abandon a product page.",
+      "priority": "high",
+      "mentions_count": 42,
+      "affected_families_count": 3,
+      "status": null
+    }
+  ],
+  "items_count": 12,
+  "total_products_analyzed": 310,
+  "generated_at": "2026-11-30T10:00:00Z",
+  "_links": {
+    "next": {
+      "href": "/api/v1/suggestions/catalog?search_after=eyJ2IjoxLCJvIjoxMCwiaCI6ImFiYzEyMyIsInQiOiIyMDI2LTExLTMwVDEwOjAwOjAwWiJ9&limit=10"
+    }
+  }
+}
+```
+
+**List the product suggestions of a catalog suggestion**
+
+Use the `action_type` and `code` of a catalog suggestion to get the products for which this action was suggested.
+Pass the same filters (`country`, `family_code`, `start_date`, `end_date`) as the ones used to list the catalog suggestions:
+```bash [snippet:Shell]
+curl --request GET 'https://px-insights.app.akeneo.cloud/api/v1/suggestions/catalog/data_model/create_attribute_dimensions/products?with_count=true' \
+ --header "X-PIM-URL: $TARGET_PIM_URL" \
+ --header "X-PIM-TOKEN: $PIM_API_TOKEN" \
+ --header "X-PIM-CLIENT-ID: $CLIENT_ID"
+```
+
+```json [snippet:Response]
+{
+  "items": [
+    {
+      "product_uuid": "550e8400-e29b-41d4-a716-446655440000",
+      "product_model_code": null,
+      "family_code": "shoes",
+      "analysis_uuid": "660e8400-e29b-41d4-a716-446655440000",
+      "analysis_date": "2026-11-15T10:30:00Z",
+      "analysis_type": "AI Discovery",
+      "action_type": "data_model",
+      "code": "create_attribute_dimensions",
+      "title": "Create Attribute Dimensions",
+      "description": "Products in the shoes family lack dimensions.",
+      "suggested_attributes": [
+        {
+          "code": "width",
+          "type": "pim_catalog_metric",
+          "description": "Product width for size-related questions"
+        }
+      ],
+      "country": "FR"
+    }
+  ],
+  "items_count": 42,
+  "generated_at": "2026-11-30T10:00:00Z",
+  "_links": {
+    "next": {
+      "href": "/api/v1/suggestions/catalog/data_model/create_attribute_dimensions/products?search_after=eyJ2IjoxfQ&limit=10"
+    }
+  }
+}
+```
+
+**Search the product suggestions**
+
+Search the product suggestions directly, for instance all the suggestions for one product:
+```bash [snippet:Shell]
+curl --request GET 'https://px-insights.app.akeneo.cloud/api/v1/suggestions/products?product_uuid=550e8400-e29b-41d4-a716-446655440000' \
+ --header "X-PIM-URL: $TARGET_PIM_URL" \
+ --header "X-PIM-TOKEN: $PIM_API_TOKEN" \
+ --header "X-PIM-CLIENT-ID: $CLIENT_ID"
+```
+
+By default, only the latest analysis of each product is used. Pass `analyses=all` to include every analysis still kept.
+
+**Query Parameters:**
+
+| Parameter            | Catalog suggestions | Catalog → products | Product suggestions | Description                                                                                       |
+|----------------------|:-------------------:|:------------------:|:-------------------:|---------------------------------------------------------------------------------------------------|
+| `country`            | ✓                   | ✓                  | ✓                   | Only use the analyses made for this country (ISO 3166-1 alpha-2 code, e.g. `FR`)                 |
+| `family_code`        | ✓                   | ✓                  | ✓                   | Only use the analyses of the products of this family                                              |
+| `action_type`        | ✓                   | path parameter     | ✓                   | `product_data`, `data_model`, `technical` or `marketing`                                          |
+| `start_date`         | ✓                   | ✓                  | ✓                   | Only use the analyses started on or after this day (RFC 3339, applied as a whole UTC day)         |
+| `end_date`           | ✓                   | ✓                  | ✓                   | Only use the analyses started on or before this day (RFC 3339, applied as a whole UTC day)        |
+| `product_uuid`       |                     |                    | ✓                   | Only return the suggestions for this product                                                      |
+| `product_model_code` |                     |                    | ✓                   | Only return the suggestions for this product model                                                |
+| `analyses`           |                     |                    | ✓                   | `latest` (default): only the latest analysis of each product; `all`: every analysis still kept    |
+| `with_count`         |                     | ✓                  | ✓                   | When `true`, `items_count` is the total number of results (`null` otherwise)                      |
+| `limit`              | ✓                   | ✓                  | ✓                   | Page size, from 1 to 100 (default: 10)                                                            |
+| `search_after`       | ✓                   | ✓                  | ✓                   | Opaque pagination cursor: use the `_links.next.href` of the previous page                         |
+
+**Action types:**
+
+The `action_type` tells who carries out the action:
+
+- `product_data`: fill or improve the values of existing attributes.
+- `data_model`: create new attributes. The product suggestions then list the attributes to create in `suggested_attributes`.
+- `technical`: a technical change outside the PIM, such as structured data on the product pages.
+- `marketing`: a marketing action outside the PIM.
+
+**Possible Error Responses:**
+
+- `400 Bad Request`: Invalid parameters, or a `search_after` cursor used with different filters than the page that produced it
+- `401 Unauthorized`: Invalid authentication credentials
+- `404 Not Found`: No catalog suggestion matches the given `action_type` and `code`
+- `410 Gone`: The version of the list you were paging through is no longer available. Start again from the first page
 - `500 Internal Server Error`: Server-side error, retry recommended
 
 ::: panel-link Let's see the API reference! [Next](/px-insights/key-platform-behaviors.html)
