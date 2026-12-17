@@ -9,6 +9,7 @@ This page explains what is captured, how long it is kept, and how to replay it.
 The platform captures an event when all these conditions are met:
 
 - The subscription is `suspended`, whether the platform suspended it (see the [suspension policy](/event-platform/key-platform-behaviors.html#suspension-policy)) or you suspended it yourself.
+- The subscription has an HTTPS or Kafka destination (see [Supported subscription types](#supported-subscription-types)).
 - The event is one of the event types the subscription tracks, and it matches the subscription filter, if any. You never get back an event you would not have received while active.
 - The subscription was suspended **less than 10 days ago**.
 
@@ -22,7 +23,7 @@ Capture stops **10 days** after the suspension started, and each captured event 
 
 ## Supported subscription types
 
-Replay is available for subscriptions with an **HTTPS** destination only.
+Replay is available for subscriptions with an **HTTPS** or **Kafka** destination. The events of `pubsub` and `amqp10` subscriptions are not captured, and cannot be replayed.
 
 ## How to replay missed events
 
@@ -59,6 +60,7 @@ Response example:
   - `subscription_suspended`: resume the subscription first.
   - `replay_in_progress`: a replay of this subscription is already running.
   - `daily_quota_consumed`: this subscription already had its replay today. Try again tomorrow (UTC).
+  - `subscription_type_not_replayable`: replay is only available for HTTPS and Kafka subscriptions.
 
 ### 2. Resume the subscription
 
@@ -91,7 +93,7 @@ The platform records the replay and answers at once with `202 Accepted`, whateve
 
 The replay covers the events captured before `selection_cutoff`. If nothing is replayable, the platform answers `200 OK` with `"status": "empty"`, creates no replay and does not use your daily quota.
 
-The request is refused with `409 Conflict` when the subscription is still suspended, when a replay is already pending or running, or when the daily quota is used. The error message says which.
+The request is refused with `409 Conflict` when the subscription is still suspended, when a replay is already pending or running, when the daily quota is used, or when the subscription type cannot be replayed. The error message says which.
 
 ### 4. Follow the replay
 
@@ -150,9 +152,11 @@ After an `aborted` replay, the events not sent yet stay available until the end 
 - **Same events, flagged as replayed.** A replayed event is the CloudEvent you would have received, with the same `id` and `time`. It carries two extra CloudEvent extension attributes, so you can tell it from a live event:
   - `replay`: always `true`.
   - `replayedat`: the time the event was replayed, in UTC (for example `2026-09-22T12:05:00.123456789Z`).
+
+  For a Kafka subscription, the message value is the CloudEvent as JSON, so `replay` and `replayedat` are top-level fields of that JSON, next to `id` and `time`.
 - **At least once.** As with live delivery, an event can reach you twice. Deduplicate on the CloudEvent `id`, and do not rely on the order between replayed and live events. See [At least once](/event-platform/key-platform-behaviors.html#at-least-once).
 - **Retries until delivered or expired.** If your destination fails or answers `429 Too Many Requests`, the event is retried later, with a growing delay. Unlike live delivery, it is not dropped after three attempts: it is retried until it is delivered or reaches the end of its retention.
-- **Suspension stops the replay.** If your destination answers in a way that suspends the subscription (for example a `404 Not Found`), the replay ends as `aborted`. Fix the destination, resume, and request a new replay.
+- **Suspension stops the replay.** If your destination answers in a way that suspends the subscription (for example a `404 Not Found` from an HTTPS endpoint, or a Kafka topic that no longer exists), the replay ends as `aborted`. Fix the destination, resume, and request a new replay.
 
 ## Quotas
 
