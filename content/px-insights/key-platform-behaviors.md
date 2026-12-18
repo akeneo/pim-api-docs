@@ -1,6 +1,6 @@
 # Key Platform Behaviors
 
-## Asynchronous Processing
+## Asynchronous Processing of Ingested Data
 
 The PX Insights API processes reviews asynchronously. When you submit reviews to the `/api/v1/reviews/ingest/async` endpoint, it is placed in a processing queue. This approach offers several benefits:
 
@@ -44,6 +44,58 @@ PX Insights uses a flexible and reliable ID reconciliation system to associate e
 3. **Flexible mapping logic**: Additional metadata fields can be leveraged to improve matching accuracy where needed.
 
 To maximize reconciliation success, always include at least one reliable identifier — preferably the `sku` — in the `metadata` object of your request.
+
+## Suggestions
+
+### Catalog and product suggestions
+
+PX Insights suggests actions at two levels:
+
+- A **product suggestion** is an action for one product or product model, from one analysis of this product.
+- A **catalog suggestion** aggregates the product suggestions of the same action across the catalog. It is identified by its `action_type` and its `code`, and tells how many products (`mentions_count`) and families (`affected_families_count`) are concerned.
+
+A catalog suggestion is built for a set of filters (`country`, `family_code`, `start_date`, `end_date`). To get the
+product suggestions behind it, call `GET /api/v1/suggestions/catalog/{action_type}/{code}/products` with the same filters.
+
+New kinds of suggestions can be added over time: your integration must accept `code` values it doesn't know yet.
+
+### Identifiers are not permanent
+
+The `code` of a catalog suggestion can change when new products are analyzed, for example when similar product
+suggestions are grouped differently. Use the identifiers of a list right away, and list again rather than storing them.
+
+### Freshness
+
+The catalog suggestions are built from the product analyses processed so far, and built again when more are processed.
+Analyses that just finished are added within a few minutes, once processed. The `generated_at` field of the response
+tells when the returned list was built.
+
+### Order
+
+- **Catalog suggestions**: suggestions about product data and the data model come first, then technical and marketing ones. Inside each group, they are ordered by `priority` (`high`, `medium`, then `low`), then by `mentions_count` descending.
+- **Product suggestions**: most recent analyses first.
+
+The order is stable across the pages of the same list.
+
+### Status
+
+The `status` of a catalog suggestion reflects the progress set by the users in the PIM: `done` when all its product
+suggestions are done, `hidden` when all are hidden, and `todo` otherwise. It is `null` when none has a status yet, or
+when suggestion tracking is not enabled for the PIM.
+
+### Pagination
+
+All the suggestions endpoints use cursor-based pagination with `search_after`, as in the other Akeneo APIs:
+
+1. Call the endpoint without `search_after` to get the first page.
+2. If the response contains `_links.next.href`, call this URL to get the next page. Its absence means you reached the last page.
+
+The cursor is opaque: do not build or modify it. It is bound to:
+
+- **Its filters**: using it with different filters returns `400 Bad Request`.
+- **The version of the list it started on**, so that every page comes from the same version and the data is consistent across pages. If that version is no longer available, the response is `410 Gone`: start again from the first page.
+
+By default, `items_count` is only computed for the catalog suggestions. For the product suggestions, pass `with_count=true` to get the total number of results.
 
 ::: panel-link Let's see the API reference! [Next](/px-insights/api-reference.html)
 :::
