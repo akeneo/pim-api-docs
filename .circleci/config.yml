@@ -339,8 +339,10 @@ jobs:
               | jq -r '[.[] | "pr-\(.number)"] | join(" ")')
             [ -n "${open}" ] || { echo "No open pull request found: refusing to destroy every preview"; exit 1; }
 
+            # Listed apart from the loop: a failure inside the loop's list would not stop the job.
+            listing=$(gcloud storage ls "${states}/")
             failed=""
-            for env in $(gcloud storage ls "${states}/" | grep -oE 'pr-[0-9]+' | sort -u); do
+            for env in $(echo "${listing}" | grep -oE 'pr-[0-9]+' | sort -u); do
               case " ${open} " in *" ${env} "*) continue ;; esac
               echo "**** Destroying ${env} ****"
               if terraform -chdir="${chdir}" init -input=false -reconfigure -backend-config="prefix=services/${env}" \
