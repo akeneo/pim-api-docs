@@ -32,6 +32,8 @@ If you want to **see, explore, or debug these tools directly**, there are a few 
    - `X-Akeneo-Password`: Your password
 4. Browse available tools and test them directly
 
+To connect with [OAuth](/mcp/getting-started.html#connect-with-oauth) instead, use `https://server.mcp.akeneo.cloud/oauth/mcp` in step 2 and skip step 3.
+
 ### Postman
 
 Postman now includes built-in support for MCP requests. You can directly query an MCP server, list its tools, and call them using the Postman interface.

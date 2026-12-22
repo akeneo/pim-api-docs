@@ -8,7 +8,29 @@ This guide provides step-by-step instructions to connect your Akeneo PIM to AI-p
 Availability may vary based on your Akeneo package. If you have any questions, contact your Akeneo Customer Success Manager (CSM). We'd also love to hear about your use cases [here](https://forms.gle/UXuL5PkHnj3JkRke7).
 :::
 
+### Choose how to authenticate
+
+There are two ways to connect an MCP client to your PIM:
+
+| | OAuth | API credentials |
+|---|---|---|
+| **Who acts on the PIM** | The PIM user who signed in | The API user of the connection |
+| **What to configure in the client** | The server URL only | The server URL and five `X-Akeneo-*` headers |
+| **Client requirement** | Supports OAuth for remote MCP servers | Supports custom HTTP headers |
+
+- To use OAuth, go to [Connect with OAuth](#connect-with-oauth).
+- To use API credentials, read the rest of this section, then go to [Connecting Your Client](#connecting-your-client).
+
+::: info
+OAuth is in pilot phase and must be enabled on your PIM first. To join the pilot, contact your Akeneo Customer Success Manager (CSM).
+:::
+
 ### Permissions and Governance
+
+::: info
+This section applies to API credentials. For OAuth, see [Permissions with OAuth](#permissions-with-oauth).
+:::
+
 MCP access is governed by the **API key configured in the MCP connection settings**, not by individual named-user permissions in the PIM.
 
 This means:
@@ -21,6 +43,8 @@ This means:
 :::
 
 ### What you'll need
+
+You need the following to connect with API credentials.
 
 **From your Akeneo PIM:**
 
@@ -46,9 +70,83 @@ Share your use cases with us here - [MCP Use Cases](https://forms.gle/UXuL5PkHnj
 Need more details? See the [complete guide for creating API credentials](https://api-dev.akeneo.com/documentation/authentication.html#client-idsecret-generation) in the Akeneo documentation.
 :::
 
+## Connect with OAuth
+
+With OAuth, each user signs in with their own PIM account. You do not need to create API credentials or store them in the client.
+
+### Give your users access to the API
+
+The MCP server calls the PIM REST API on behalf of the user. The role of each user therefore needs **Web API permissions**. The permissions that a role has in the PIM interface are not enough.
+
+1. In your PIM, go to **System > Roles** and open the role of the users who will connect
+2. In the **Web API permissions** tab, enable **Overall Web API access**
+3. Enable the permissions for the data that these users need, for example **List products**
+4. Save the role
+
+See [Permissions](/documentation/permissions.html#endpoint-access-restrictions) for the list of Web API permissions.
+
+### Add the server to your client
+
+Use this server URL:
+
+```
+https://server.mcp.akeneo.cloud/oauth/mcp
+```
+
+The client detects the other OAuth settings and registers itself. You do not need a client ID or a client secret.
+
+**Claude (organization connector)**
+
+An organization owner adds the connector once for all members:
+
+1. In the organization settings of Claude, open **Connectors**
+2. Click **Add connector**, then **Add a custom connector**
+3. Enter the server URL and click **Continue**
+4. Check that the sign-in method is **OAuth** and that the OAuth client is **Automatic registration (DCR)**
+5. Click **Add**
+
+Each member then connects to the connector and signs in with their own PIM account.
+
+**Claude CLI**
+
+```bash
+claude mcp add --transport http akeneo-mcp https://server.mcp.akeneo.cloud/oauth/mcp
+```
+
+Then run `/mcp` in Claude, select `akeneo-mcp` and authenticate.
+
+**Other clients**
+
+Add a remote MCP server with the server URL above, and choose OAuth if the client asks for an authentication method. The client must support OAuth with dynamic client registration.
+
+### Sign in
+
+When you connect, the client opens an Akeneo page in your browser:
+
+1. Under **View** and **Edit**, keep ticked only what the client is allowed to do. Click **Choose in detail** to select by type of data. For read-only use, untick **Edit**.
+2. Enter the name of your PIM
+3. Click **Allow**
+4. Log in to your PIM if you are asked to
+
+::: warning
+Only click **Allow** if you started this connection yourself.
+:::
+
+### Permissions with OAuth
+
+The client acts as the user who signed in:
+- The **Web API permissions** of the user's role define which data the client can read or edit.
+- The choices made on the sign-in page limit the tools that the client can use. They never give more rights than the user's role.
+
+A tool can be listed in the client and still fail with a `403` error. This happens when the action was allowed on the sign-in page but the user's role does not have the matching Web API permission.
+
+::: tips
+Use roles to control access to your data. The choices on the sign-in page are made by each user and do not replace role permissions.
+:::
+
 ## Quick Setup
 
-Our hosted server is available at:
+This section and the next one apply to API credentials. Our hosted server is available at:
 
 [`https://server.mcp.akeneo.cloud/mcp`](https://server.mcp.akeneo.cloud/mcp)
 
@@ -142,10 +240,10 @@ Once configured, try these natural language queries:
 - `"List all product families"`
 - `"How many attributes are available?"`
 
-You should receive accurate responses from your PIM. If you encounter any issues, verify your credentials are correct and that your PIM instance is accessible.
+You should receive accurate responses from your PIM. If you encounter any issues, verify your credentials are correct and that your PIM instance is accessible. With OAuth, also check the [Web API permissions](#give-your-users-access-to-the-api) of your role.
 
 ::: tips
 For more detailed examples and use cases, see our [Use Cases Examples](/mcp/use-cases.html) page.
 :::
 
-**Ready to start?** Configure your client with the production URL and your Akeneo credentials, then try: `"Show me the name of my first 10 products"`
+**Ready to start?** Configure your client with OAuth or with your API credentials, then try: `"Show me the name of my first 10 products"`
