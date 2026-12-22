@@ -234,12 +234,16 @@ If you want to add an additional layer of security, you can allowlist our servic
 
 We deliver events from the static IP address `34.140.80.128`.
 
+Kafka and AMQP 1.0 subscriptions receive events from the same IP address. Pub/Sub subscriptions do not need it: access goes through IAM, see [Allow the Event Platform to publish in your Pub/Sub topic](#allow-the-event-platform-to-publish-in-your-pubsub-topic).
+
 Notification webhooks come from a different IP address. See [IP allowlisting](/event-platform/notification-webhooks.html#ip-allowlisting).
 
 ### Kafka subscription
 
 This option delivers events to an Apache Kafka topic. It provides high-throughput, fault-tolerant event streaming capabilities for enterprise integrations.  
 Failed deliveries are automatically retried with exponential backoff.
+
+We deliver events from the static IP address `34.140.80.128`, as for [HTTPS subscriptions](#webhooks-ip-range).
 
 #### Configuration
 
@@ -345,6 +349,8 @@ For secure connections, you can optionally configure TLS settings in the `config
 ### AMQP 1.0 subscription
 
 This option delivers events to any message broker that speaks the **AMQP 1.0** protocol, such as PubSub+, Azure Service Bus, Apache ActiveMQ, Solace, Apache Qpid, IBM MQ, or RabbitMQ 4.0 and above (RabbitMQ 3.x only speaks AMQP 0-9-1 and is not supported).
+
+We deliver events from the static IP address `34.140.80.128`, as for [HTTPS subscriptions](#webhooks-ip-range).
 
 #### Configuration
 
