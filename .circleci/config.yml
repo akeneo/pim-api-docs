@@ -187,6 +187,24 @@ workflows:
           project_number: "38178482637"
           requires:
             - checkout-with-persist
+
+  # One-off, on this branch only, never merged.
+  delete_orphan_previews:
+    jobs:
+      - delete_orphan_previews?:
+          type: approval
+          filters:
+            branches:
+              only:
+                - delete-orphan-previews
+      - delete_orphan_previews:
+          context: MARSUS_SQUAD
+          requires:
+            - delete_orphan_previews?
+          filters:
+            branches:
+              only:
+                - delete-orphan-previews
 jobs:
   checkout-with-persist:
     <<: *dockerExecutorWithAlpineGit
@@ -355,6 +373,42 @@ jobs:
               fi
             done
             [ -z "${failed}" ] || { echo "Could not destroy:${failed}"; exit 1; }
+
+  delete_orphan_previews:
+    <<: *dockerExecutorWithPython
+    environment:
+      GOOGLE_PROJECT_NUMBER: "38178482637"
+      OIDC_SERVICE_ACCOUNT_EMAIL: "ci-service-account@akecld-prd-pim-api-docs-dev.iam.gserviceaccount.com"
+      GCP_SERVICE_ACCOUNT_EMAIL_TO_IMPERSONATE: "main-service-account@akecld-prd-pim-api-docs-dev.iam.gserviceaccount.com"
+      OIDC_POOL: "circleci-pool"
+      OIDC_PROVIDER: "circleci-jwt"
+      GOOGLE_CLOUD_PROJECT: akecld-prd-pim-api-docs-dev
+      GOOGLE_COMPUTE_ZONE: europe-west3
+    steps:
+      - security-hunter/gcp_oidc_auth:
+          impersonate: true
+      - run:
+          name: Delete what 32 PR previews left without a Terraform state
+          command: |
+            # Deletes, in dependency order, the resources of PR previews whose Terraform state is gone, listed on 22 Dec.
+            #
+            # pr-940 is left alone: its pull request is still open.
+            P=akecld-prd-pim-api-docs-dev
+            gcloud compute forwarding-rules delete --global --quiet --project $P pr-1047-http-lb-forwarding-rule pr-1047-https-lb-forwarding-rule
+            gcloud compute target-https-proxies delete --global --quiet --project $P pr-1047-https-lb-proxy
+            gcloud compute target-http-proxies delete --global --quiet --project $P pr-1047-http-lb-proxy
+            gcloud compute url-maps delete --global --quiet --project $P pr-1047-https-lb pr-1047-https-redirect pr-1268-https-redirect
+            gcloud compute backend-buckets delete --quiet --project $P pr-1047-bb pr-1268-bb
+            gcloud compute ssl-certificates delete --global --quiet --project $P pr-1047-cert pr-1268-cert
+            gcloud compute ssl-policies delete --global --quiet --project $P pr-1047-default-ssl-tls-policy pr-1268-default-ssl-tls-policy
+            for n in pr-1047 pr-868 pr-896; do
+              gcloud dns record-sets delete "$n.api-dev.akeneo.com." --type=A --zone=api-dev-akeneo-com --project $P
+            done
+            gcloud storage rm -r gs://pr-1047-akecld-prd-pim-api-docs-dev-front gs://pr-868-akecld-prd-pim-api-docs-dev-front gs://pr-896-akecld-prd-pim-api-docs-dev-front
+            gcloud compute addresses delete --global --quiet --project $P pr--ip pr-1047-ip pr-1268-ip \
+              pr-858-ip pr-860-ip pr-862-ip pr-866-ip pr-867-ip pr-868-ip pr-869-ip pr-870-ip pr-871-ip pr-874-ip \
+              pr-875-ip pr-876-ip pr-880-ip pr-884-ip pr-890-ip pr-894-ip pr-896-ip pr-903-ip pr-907-ip pr-908-ip \
+              pr-921-ip pr-922-ip pr-926-ip pr-929-ip pr-933-ip pr-935-ip pr-938-ip pr-942-ip pr-946-ip
 commands:
   tf_cmd:
     parameters:
