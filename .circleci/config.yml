@@ -385,6 +385,9 @@ jobs:
       GOOGLE_CLOUD_PROJECT: akecld-prd-pim-api-docs-dev
       GOOGLE_COMPUTE_ZONE: europe-west3
     steps:
+      - run:
+          name: Install pip, which the login step needs
+          command: apk --no-cache add py3-pip
       - security-hunter/gcp_oidc_auth:
           impersonate: true
       - run:
