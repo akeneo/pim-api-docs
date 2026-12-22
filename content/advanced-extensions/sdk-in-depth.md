@@ -143,6 +143,40 @@ const createParams = {
 const response = await PIM.api.resource_v1.create(createParams);
 ```
 
+## Product Readiness
+
+::: warning
+Readiness is currently in beta and is available by request only. If you would like to participate, please reach out to your Customer Success Manager.
+:::
+
+The `get` and `list` methods of `PIM.api.product_uuid_v1` and `PIM.api.product_model_v1` do not return readiness information by default. To get it, set the `withReadiness` parameter to one of these values:
+
+- `scores_only`: returns the readiness scores
+- `detailed`: returns the readiness scores and the list of unmet requirements
+
+```js
+const product = await PIM.api.product_uuid_v1.get({
+  uuid: PIM.context.product.uuid,
+  withReadiness: 'scores_only'
+});
+
+// Average score per channel, across all the readiness configurations that apply to it
+const channelScores = product.readiness?.aggregated_scores_by_scope;
+// [{scope: 'ecommerce', score: 75}]
+
+// Scores of one readiness configuration, per channel and locale
+const scores = product.readiness?.scores_by_scope_and_locale?.['camcorders_ecommerce'];
+// [{scope: 'ecommerce', locale: 'en_US', score: 100}, {scope: 'ecommerce', locale: 'fr_FR', score: 50}]
+```
+
+Scores are integers between 0 and 100. With `detailed`, each entry of `scores_by_scope_and_locale` also contains an `unmet_requirements` array.
+
+The properties inside `readiness` keep the snake_case names of the REST API. See the [REST API reference](/api-reference.html#get_product_uuid_by_uuid) for the full format.
+
+::: info
+The SDK has no method to list the readiness configurations. Your extension must know the code of the readiness configuration it reads, for example through a [custom variable](#using-custom-variables).
+:::
+
 ## User Information
 
 The SDK provides access to the current user information through `PIM.user`:
