@@ -10,12 +10,7 @@ resource "google_storage_bucket" "front" {
   }
 }
 
-resource "google_storage_bucket_access_control" "front_read_only" {
-  bucket = google_storage_bucket.front.name
-  role   = "READER"
-  entity = "allUsers"
-}
-
+# No bucket ACL for allUsers: files are public through the default object ACL, but nobody can list the bucket.
 resource "google_storage_default_object_access_control" "front_read_only" {
   bucket = google_storage_bucket.front.name
   role   = "READER"
