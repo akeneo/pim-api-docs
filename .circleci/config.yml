@@ -182,18 +182,11 @@ workflows:
             branches:
               only:
                 - master
-      - get_outdated_environment:
+      - delete_outdated_environments:
           context: MARSUS_SQUAD
           project_number: "38178482637"
           requires:
             - checkout-with-persist
-      - delete_outdated_environment:
-          context: MARSUS_SQUAD
-          project_number: "38178482637"
-          envs_to_destroy: ${ENVS_TO_DESTROY}
-          requires:
-            - get_outdated_environment
-
 jobs:
   checkout-with-persist:
     <<: *dockerExecutorWithAlpineGit
@@ -301,7 +294,7 @@ jobs:
           name: Success
           command: echo "The build has run with success! Let's merge :)"
 
-  get_outdated_environment:
+  delete_outdated_environments:
     parameters:
       project_number:
         type: string
@@ -323,85 +316,45 @@ jobs:
     steps:
       - attach_workspace:
           at: ~/
+      - security-hunter/install_terraform:
+          version: 1.6.5
+          digest: f6404dc264aff75fc1b776670c1abf732cfed3d4a1ce49b64bc5b5d116fe87d5
       - run:
-          name: python/pip/install
-          command: apk --no-cache add py3-pip
+          name: Install pip and jq
+          command: apk --no-cache add py3-pip jq
       - security-hunter/gcp_oidc_auth:
           impersonate: true
       - run:
-          name: Install requirements
+          name: Destroy the environments of closed pull requests
           command: |
-            pip3 install -r .circleci/tools/requirements.txt --quiet --break-system-packages
-      - run:
-          name: Generate config
-          command: |
-            mkdir .<<parameters.target_stage_id>>
-            echo export ENVS_TO_DESTROY=$(python3 .circleci/tools/destroyer/get_outdated_environment.py | tr -d '[] ') >> .<<parameters.target_stage_id>>/env.<<parameters.target_stage_id>>
-      - persist_to_workspace:
-          root: .<<parameters.target_stage_id>>
-          paths:
-            - env.<<parameters.target_stage_id>>
+            # Destroys the preview of each pull request that is no longer open, then removes its Terraform state.
+            #
+            # A preview that fails to destroy keeps its state, so the next run tries again, and the job fails.
+            chdir=deployments/stages/<<parameters.target_stage_id>>/services
+            states=gs://akecld-terraform-pim-api-docs-<<parameters.target_stage_id>>/services
 
-  delete_outdated_environment:
-    parameters:
-      project_number:
-        type: string
-      envs_to_destroy:
-        type: string
-      target_stage_id:
-        type: string
-        default: "dev"
-      project_id_without_stage:
-        type: string
-        default: "akecld-prd-pim-api-docs"
-      deployment_scope:
-        type: string
-        default: services
-      pull_request:
-        type: boolean
-        default: true
-    working_directory: ~/
-    <<: *dockerExecutorWithPython
-    environment:
-      GOOGLE_PROJECT_NUMBER: << parameters.project_number >>
-      OIDC_SERVICE_ACCOUNT_EMAIL: "ci-service-account@<<parameters.project_id_without_stage>>-<<parameters.target_stage_id>>.iam.gserviceaccount.com"
-      GCP_SERVICE_ACCOUNT_EMAIL_TO_IMPERSONATE: "main-service-account@<<parameters.project_id_without_stage>>-<<parameters.target_stage_id>>.iam.gserviceaccount.com"
-      OIDC_POOL: "circleci-pool"
-      OIDC_PROVIDER: "circleci-jwt"
-      GOOGLE_CLOUD_PROJECT: <<parameters.project_id_without_stage>>-<<parameters.target_stage_id>>
-      GOOGLE_COMPUTE_ZONE: europe-west3
-    steps:
-      - attach_workspace:
-          at: ~/
-      - run:
-          name: python/pip/install
-          command: apk --no-cache add py3-pip
-      - security-hunter/gcp_oidc_auth:
-          impersonate: true
-          token_type: 'access_token'
-      - run:
-          name: Source environment
-          command: |
-            cat ~/env.<<parameters.target_stage_id>> >> $BASH_ENV ; source $BASH_ENV
-      - run:
-          name: Install requirements
-          command: |  
-            export PATH=$(echo $PATH | sed -e 's|/opt/circleci/.pyenv/shims:||g')          
-            python3 -m pip install -r project/.circleci/tools/requirements.txt --quiet --break-system-packages
-      - run:
-          name: Perform environment destroying
-          command: |
-            export PATH=$(echo $PATH | sed -e 's|/opt/circleci/.pyenv/shims:||g')
-            mkdir -p deployments/secrets
+            # shortcut: reads the first 100 open pull requests, page through them if the repository ever has more.
+            open=$(curl -fsS -H "Authorization: Bearer ${GITHUB_ACCESS_TOKEN}" \
+              "https://api.github.com/repos/${CIRCLE_PROJECT_USERNAME}/${CIRCLE_PROJECT_REPONAME}/pulls?state=open&per_page=100" \
+              | jq -r '[.[] | "pr-\(.number)"] | join(" ")')
+            [ -n "${open}" ] || { echo "No open pull request found: refusing to destroy every preview"; exit 1; }
 
-            envsToDestroy=($(echo "<< parameters.envs_to_destroy >>" | tr ',' ' '))
-            for envToDestroy in "${envsToDestroy[@]}"
-            do
-              echo "**** Environment: ${envToDestroy} ****"
-              python3 project/.circleci/tools/destroyer/terraform_destroy.py --first_install false --stage <<parameters.target_stage_id>> --app_version <<pipeline.git.revision>> --pull_request <<parameters.pull_request>> --pull_request_id ${envToDestroy}
-              python3 project/.circleci/tools/destroyer/remove_state_folder.py --pull_request_id ${envToDestroy}
+            # Listed apart from the loop: a failure inside the loop's list would not stop the job.
+            listing=$(gcloud storage ls "${states}/")
+            failed=""
+            for env in $(echo "${listing}" | grep -oE 'pr-[0-9]+' | sort -u); do
+              case " ${open} " in *" ${env} "*) continue ;; esac
+              echo "**** Destroying ${env} ****"
+              if terraform -chdir="${chdir}" init -input=false -reconfigure -backend-config="prefix=services/${env}" \
+                && terraform -chdir="${chdir}" destroy -input=false -auto-approve \
+                  -var first_install=false -var stage=<<parameters.target_stage_id>> -var app_version=<<pipeline.git.revision>> \
+                  -var pull_request=true -var pull_request_id="${env}"; then
+                gcloud storage rm -r "${states}/${env}/"
+              else
+                failed="${failed} ${env}"
+              fi
             done
-
+            [ -z "${failed}" ] || { echo "Could not destroy:${failed}"; exit 1; }
 commands:
   tf_cmd:
     parameters:
