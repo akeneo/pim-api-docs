@@ -15,6 +15,7 @@ There are two ways to connect an MCP client to your PIM:
 | | OAuth | API credentials |
 |---|---|---|
 | **Who acts on the PIM** | The PIM user who signed in | The API user of the connection |
+| **Permissions applied** | The Web API permissions of the user's role | The Web API permissions of the API user's role |
 | **What to configure in the client** | The server URL only | The server URL and five `X-Akeneo-*` headers |
 | **Client requirement** | Supports OAuth for remote MCP servers | Supports custom HTTP headers |
 
@@ -76,7 +77,11 @@ With OAuth, each user signs in with their own PIM account. You do not need to cr
 
 ### Give your users access to the API
 
-The MCP server calls the PIM REST API on behalf of the user. The role of each user therefore needs **Web API permissions**. The permissions that a role has in the PIM interface are not enough.
+The MCP server calls the PIM REST API on behalf of the user. The permissions (ACLs) applied are the **Web API permissions** of the user's role, not the permissions for the PIM interface.
+
+::: warning
+Each user who connects with OAuth needs API access. Without **Overall Web API access** on their role, they cannot connect. A user who can edit products in the PIM interface cannot edit them through MCP unless their role also has the matching Web API permission.
+:::
 
 1. In your PIM, go to **System > Roles** and open the role of the users who will connect
 2. In the **Web API permissions** tab, enable **Overall Web API access**
