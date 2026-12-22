@@ -106,9 +106,12 @@ An organization owner adds the connector once for all members:
 
 1. In the organization settings of Claude, open **Connectors**
 2. Click **Add connector**, then **Add a custom connector**
+   ![Add connector menu in Claude](/img/mcp/claude-add-custom-connector.png)
 3. Enter the server URL and click **Continue**
+   ![Server URL of the custom connector in Claude](/img/mcp/claude-connector-server-url.png)
 4. Check that the sign-in method is **OAuth** and that the OAuth client is **Automatic registration (DCR)**
 5. Click **Add**
+   ![OAuth settings of the custom connector in Claude](/img/mcp/claude-connector-oauth-settings.png)
 
 Each member then connects to the connector and signs in with their own PIM account.
 
