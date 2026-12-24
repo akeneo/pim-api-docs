@@ -2093,7 +2093,7 @@ You can filter asset values on several attributes at the same time.
 /api/rest/v1/asset-families/model_pictures/assets?attributes=warning_mention,model_is_wearing_size
 ```
 
-The `attributes` query parameter is kept in the pagination links of the response.
+The `attributes` query parameter is kept in the pagination links of the response, as you sent it.
 
 #### Example 2
 
@@ -2112,8 +2112,9 @@ When you request a list of assets, you can combine it with the `locales` query p
 ```
 
 :::warning
-Attribute codes are case sensitive. The request fails with a `422` error when one of the requested attribute codes is empty, malformed, or does not exist in the asset family.
-When a code does not exist in the asset family, the error names it, for instance `Attribute "colour" does not exist in the asset family "model_pictures".` On a list of assets, this message is in the `errors` array of the response, under the `attributes` property, and the main `message` is `Invalid query parameters`. On a single asset, it is the main `message`.
+Attribute codes are case sensitive. A requested code that is not the code of an attribute of the asset family is ignored, without any error: a misspelled code, a code in another case, an empty or malformed code, or the code of an attribute of another asset family.
+For instance, `attributes=warning_mention,colour` returns only the values of the `warning_mention` attribute.
+When none of the requested codes is an attribute of the asset family, you receive the same asset values as without the `attributes` query parameter. On a list of assets, the `locales` and `channel` query parameters still filter them.
 :::
 
 ### Asset values by locale
