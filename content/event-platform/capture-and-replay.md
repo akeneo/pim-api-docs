@@ -23,7 +23,7 @@ Capture stops **10 days** after the suspension started, and each captured event 
 
 ## Supported subscription types
 
-Replay is available for subscriptions with an **HTTPS** or **Kafka** destination. The events of `pubsub` and `amqp10` subscriptions are not captured, and cannot be replayed.
+Replay is available for subscriptions with an **HTTPS** or **Kafka** destination. The events of **Pub/Sub** and **AMQP 1.0** subscriptions are not captured, and cannot be replayed.
 
 ## How to replay missed events
 
@@ -156,7 +156,7 @@ After an `aborted` replay, the events not sent yet stay available until the end 
   For a Kafka subscription, the message value is the CloudEvent as JSON, so `replay` and `replayedat` are top-level fields of that JSON, next to `id` and `time`.
 - **At least once.** As with live delivery, an event can reach you twice. Deduplicate on the CloudEvent `id`, and do not rely on the order between replayed and live events. See [At least once](/event-platform/key-platform-behaviors.html#at-least-once).
 - **Retries until delivered or expired.** If your destination fails or answers `429 Too Many Requests`, the event is retried later, with a growing delay. Unlike live delivery, it is not dropped after three attempts: it is retried until it is delivered or reaches the end of its retention.
-- **Suspension stops the replay.** If your destination answers in a way that suspends the subscription (for example a `404 Not Found` from an HTTPS endpoint, or a Kafka topic that no longer exists), the replay ends as `aborted`. Fix the destination, resume, and request a new replay.
+- **Suspension stops the replay.** If your destination answers in a way that suspends the subscription (see the [suspension policy](/event-platform/key-platform-behaviors.html#suspension-policy)), the replay ends as `aborted`. Fix the destination, resume, and request a new replay.
 
 ## Quotas
 
