@@ -76,8 +76,10 @@ Now, all relevant events should be sent. To test the setup, simply create, modif
 
 
 ## Development adjustments
-### Product UUID and removal of identifier
-In the previous Event API, you had the option to send product information using either UUID or identifier. With the Event Platform, only the UUID is transmitted. If you were using product identifiers, you will need to transition to using UUIDs.
+### Product UUID and optional identifier
+In the previous Event API, you had the option to send product information using either UUID or identifier. With the Event Platform, only the UUID is transmitted by default. We recommend using UUIDs.
+
+If you still rely on product identifiers, set `send_product_identifier` to `true` at the root of your subscription to receive the identifier, when available, along with the UUID. This is especially useful for `com.akeneo.pim.v1.product.deleted` events: once the product is deleted, you can no longer retrieve its identifier through the PIM REST API. See the [subscription properties](/event-platform/concepts.html#subscription).
 
 This change will not affect product model events.
 
