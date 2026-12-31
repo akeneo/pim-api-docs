@@ -198,8 +198,8 @@ We generate two signatures for each payload to facilitate secret rotation on you
 To verify the signature on your end:
 
 1. Receive the payload and extract the signature from the headers.
-2. Using the shared secret key, compute the HMAC signature of the received payload using the same algorithm.
-3. Compare the computed HMAC signature with the received HMAC signature.
+2. Using the shared secret key, compute the HMAC signature of the **raw request body** using the same algorithm.
+3. Compare the computed HMAC signature with the received HMAC signature, using a constant-time comparison.
 
 This is the easiest way to ensure the message you receive comes from our platform.
 
@@ -211,22 +211,28 @@ You can use your programming language of choice to implement HMAC verification. 
 const crypto = require('crypto');
 
 const secret = 'your_primary_secret_value';
-const receivedSignature = req.header('X-AKENEO-SIGNATURE-PRIMARY');
+const receivedSignature = req.header('X-AKENEO-SIGNATURE-PRIMARY') ?? '';
 
-// Compute the HMAC signature using the request body
+// Compute the HMAC signature using the raw request body
 const computedSignature = crypto
   .createHmac('sha256', secret)
-  .update(JSON.stringify(req.body))
+  .update(req.rawBody)
   .digest('hex');
 
 // Compare computed signature with the received one
-if (computedSignature !== receivedSignature) {
+const computed = Buffer.from(computedSignature);
+const received = Buffer.from(receivedSignature);
+if (computed.length !== received.length || !crypto.timingSafeEqual(computed, received)) {
   // Handle the case where the signature does not match
-  return;
+  return res.status(401).end();
 }
 
 // If the signatures match, the payload is verified and can be processed ✅
 ```
+
+::: warning
+Always verify against the **raw request body bytes**, not a re-serialized JSON object. If your framework parses the body before you can access it, configure it to expose the raw body (for example, with `express.json({ verify: (req, _res, buf) => { req.rawBody = buf } })`).
+:::
 
 ##### Webhooks IP Range
 
